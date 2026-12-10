@@ -991,7 +991,48 @@ function calcular(){
          escribieron, y pisarla fue el fallo de Maria Luna--; la que no la trae se
          calcula repartiendo las 2,1 bebidas por persona entre las clases que QUEDAN. */
       var lineas = BEB_ESCRITAS.map(function(l){ return String(l||''); });
-      var tieneNum = function(l){ return /\d/.test(l); };
+      /* UN NUMERO EN EL NOMBRE NO ES UNA CANTIDAD (10/12/2026). Esto era
+         `/\d/.test(l)` a secas: la MISMA linea que se corrigio en la app el
+         3/12/2026 y que aqui se quedo sin corregir, porque esta pagina lleva su
+         propia copia del calculo. El vino mas vendido de la casa se llama «Vino
+         tinto Altanza Reserva 100% barrica francesa D.O. Ca. Rioja», y ese 100%
+         es el porcentaje de barrica: se tomaba por una cantidad ya escrita, asi
+         que el tinto salia con la manita y SIN numero y, peor, hayTinto se
+         quedaba en false y el blanco se llevaba TODAS las botellas en vez del
+         40 %. Visto en el movil en J-3M CICLOPEA CREATIVA, 80 pax: blanco 11,
+         tinto nada, el dia del montaje.
+         Se tacha primero lo que es nombre de producto y solo despues se busca
+         una cantidad de verdad. Mismo criterio que bebidas_calc.py. */
+      var _llano = function(s){
+        return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+      };
+      var _CON_REPARTO = /vino|cerveza|ambar|mahou|0[,.]0|sin\s+alcohol|refresco|coca[- ]?cola|fanta|aquarius|nestea/;
+      var _NO_ES_CANTIDAD = [
+        /\d+(?:[.,]\d+)?\s*%/g,                           /* 100% barrica */
+        /\d+(?:[.,]\d+)?\s*(?:cl|ml|cc|lts?|l)\b\.?/g,    /* 75 cl., 2 L. */
+        /\b(?:19|20)\d{2}\b/g,                            /* Edulis 2020 */
+        /\b0[.,]?0\b/g,                                   /* Ambar 0,0 */
+        /\d+\s*(?:mes|meses|anos?|years?)\b/g             /* J.Gil 9 meses */
+      ];
+      var _UNID = 'uds?|unidades?|unid|botellas?|bot|latas?|copas?|garrafas?|' +
+                  'cajas?|packs?|barriles?|jarras?|piezas?|trozos?|trocitos?';
+      var _SI_ES_CANTIDAD = [
+        new RegExp('\\d+\\s*(?:x\\s*)?(?:' + _UNID + ')\\b'),   /* 48 LATAS, (6 Uds.) */
+        /^\s*(?:[-\u2022\u00b7*]\s*)?\d+\s*(?:x|\u00d7)?\s*[a-z]/, /* 12 tintos */
+        /(?:[-\u2013:]|\bx\b|\u00d7)\s*\d+\s*$/,                /* Mahou - 48 */
+        /\s\d{1,3}\s*$/                                         /* Vino tinto 24 */
+      ];
+      var tieneNum = function(l){
+        var t = _llano(l);
+        if(!/\d/.test(t)) return false;
+        /* El agua y el cafe se quedan como estaban, a proposito: su calculo da
+           «garrafas de 5 L» y «cajas», y esas unidades no valen para una linea
+           que ya dice su formato --«Agua mineral Bag in Box (2 L.)»--. */
+        if(!_CON_REPARTO.test(t)) return true;
+        var limpio = t;
+        _NO_ES_CANTIDAD.forEach(function(rx){ limpio = limpio.replace(rx, ' '); });
+        return _SI_ES_CANTIDAD.some(function(rx){ return rx.test(limpio); });
+      };
       var hay = function(rx){ return lineas.some(function(l){ return rx.test(l) && !tieneNum(l); }); };
       var hayTinto  = hay(/vino\s+tinto/i), hayBlanco = hay(/vino\s+blanco/i);
       var hayCerv00 = hay(/0[,.]0|sin\s+alcohol/i);
