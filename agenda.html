@@ -131,6 +131,16 @@
   .vacio{text-align:center;color:var(--suave);padding:34px 10px;font-size:14px}
   .aviso{background:var(--ambbg);color:var(--amb);padding:14px 16px;border-radius:var(--r);
          margin:16px;font-size:14px;line-height:1.5}
+
+  /* Desbloquear dentro de la app (iPhone: la app instalada no comparte la clave
+     con Safari, y ahí dentro no hay barra de direcciones donde abrir el enlace) */
+  .desbloqueo{text-align:left;line-height:1.5}
+  .desbloqueo .btn-pegar{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;
+       margin:14px 0 10px;border:0;border-radius:12px;font:inherit;font-weight:800;font-size:16px;
+       cursor:pointer;background:var(--cafe);color:#fff}
+  .desbloqueo input{width:100%;min-height:50px;padding:12px 14px;border:0;border-radius:12px;font:inherit;
+       font-size:16px;background:var(--sup);color:var(--tinta);box-shadow:inset 0 0 0 1.5px var(--linea)}
+  .desbloqueo .msg-clave{margin:8px 0 0;font-size:14px;min-height:1.2em}
   .pie{text-align:center;color:var(--suave);font-size:11px;padding:18px 16px 30px}
   @media print{
     header,.dia,.plazas,.pie{display:none}
@@ -365,14 +375,60 @@ async function refrescar(primera){
   }catch(e){ return false; }
 }
 
+// DESBLOQUEAR DESDE LA APP. En iPhone la app que se guarda en la pantalla de
+// inicio NO comparte la clave con Safari, y dentro de ella no hay barra donde
+// abrir el enlace: sin esto la agenda se quedaba muerta y no habia manera de
+// desbloquearla. Vale el enlace completo o la clave sola. Es el mismo bloque
+// que ya llevan Repartos y el Checklist desde el 20/10/2026.
+function claveDeTexto(t){
+  t = String(t||'');
+  const m = t.match(/[#&?]k=([0-9a-fA-F]{32})/) || t.match(/^\s*([0-9a-fA-F]{32})\s*$/);
+  return m ? m[1].toLowerCase() : null;
+}
+function desbloquearCon(t, msg){
+  const k = claveDeTexto(t);
+  if(!k){
+    if(msg) msg.textContent = 'Eso no es el enlace completo: tiene que llevar la clave (…#k=…). Pídeselo a la oficina.';
+    return false;
+  }
+  try{ localStorage.setItem('eventos_clave', k); }catch(e){}
+  if(msg) msg.textContent = 'Desbloqueada. Cargando…';
+  location.reload();
+  return true;
+}
+function htmlDesbloqueo(){
+  return '<div class="aviso desbloqueo"><b>La agenda está bloqueada.</b> Solo hay que desbloquearla una vez '
+    + 'en este móvil: copia el <b>enlace completo</b> que te pasó la oficina (en WhatsApp, mantén pulsado el '
+    + 'enlace y toca «Copiar») y pégalo aquí.'
+    + '<button type="button" class="btn-pegar" id="btnPegarClave">Pegar enlace</button>'
+    + '<input type="text" id="campoClave" autocomplete="off" autocapitalize="off" spellcheck="false" '
+    + 'placeholder="…o mantén pulsado aquí y pega">'
+    + '<p class="msg-clave" id="msgClave"></p></div>';
+}
+function activarDesbloqueo(){
+  const msg = document.getElementById('msgClave');
+  const campo = document.getElementById('campoClave');
+  const btn = document.getElementById('btnPegarClave');
+  if(btn) btn.onclick = async () => {
+    try{
+      const t = await navigator.clipboard.readText();
+      desbloquearCon(t, msg);
+    }catch(e){
+      msg.textContent = 'No he podido leer lo copiado. Mantén pulsado el recuadro de abajo y toca «Pegar».';
+      if(campo) campo.focus();
+    }
+  };
+  if(campo) campo.addEventListener('input', () => {
+    if(claveDeTexto(campo.value)) desbloquearCon(campo.value, msg);
+  });
+}
+
 (async function(){
   // Primero lo que ya viene en la página, que es instantáneo.
   const datos = await descifrar();
   if(datos === null){
-    document.querySelector('main').innerHTML =
-      `<div class="aviso">Esta agenda va cifrada y en este móvil todavía no hay clave.
-       Abre el enlace completo que te pasaron desde la app (el que acaba en <b>#k=…</b>)
-       y se quedará guardada.</div>`;
+    document.querySelector('main').innerHTML = htmlDesbloqueo();
+    activarDesbloqueo();
     $('plazas').style.display = 'none';
     return;
   }
